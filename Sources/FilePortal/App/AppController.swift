@@ -75,7 +75,7 @@ final class AppController: ObservableObject {
 
     func addFolder() {
         let panel = NSOpenPanel()
-        panel.prompt = "Add Folder"
+        panel.prompt = "폴더 추가"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
@@ -163,12 +163,12 @@ final class AppController: ObservableObject {
         let summaries = folders.map { folder -> String in
             switch status(for: folder) {
             case .available:
-                return "\(folder.url.lastPathComponent): ready"
+                return "\(folder.url.lastPathComponent): 준비됨"
             case .unavailable(let message):
                 return "\(folder.url.lastPathComponent): \(message)"
             }
         }
 
-        return "files=\(indexedFiles.count) | " + summaries.joined(separator: " | ")
+        return "파일 \(indexedFiles.count)개 | " + summaries.joined(separator: " | ")
     }
 }

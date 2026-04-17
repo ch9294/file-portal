@@ -6,24 +6,24 @@ struct FilePortalApp: App {
     @StateObject private var appController = AppController()
 
     var body: some Scene {
-        MenuBarExtra("File Portal", systemImage: "paperclip.circle.fill") {
-            Button("Show HUD") {
+        MenuBarExtra("파일 포털", systemImage: "paperclip.circle.fill") {
+            Button("HUD 열기") {
                 appController.toggleHUD()
             }
 
-            Button("Refresh Index") {
+            Button("파일 목록 새로고침") {
                 appController.refreshIndexNow()
             }
 
             Divider()
 
-            Button("Settings…") {
+            Button("설정…") {
                 appController.showSettings()
             }
 
             Divider()
 
-            Button("Quit") {
+            Button("종료") {
                 appController.quit()
             }
         }

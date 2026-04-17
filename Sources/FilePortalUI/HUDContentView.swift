@@ -40,11 +40,11 @@ public struct HUDContentView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("File Portal")
+                Text("파일 포털")
                     .font(.headline)
                     .foregroundStyle(.primary)
 
-                Text("Drag a file directly into your browser")
+                Text("파일을 바로 브라우저로 드래그하세요")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -70,7 +70,7 @@ public struct HUDContentView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            Button("Open Settings") {
+            Button("설정 열기") {
                 onOpenSettings()
             }
         }
