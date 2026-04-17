@@ -1,78 +1,78 @@
 # File Portal
 
-File Portal is a macOS menu bar utility for dragging frequently used files into browser upload targets without opening Finder every time.
+File Portal은 자주 첨부하는 파일을 Finder에서 매번 찾지 않고 바로 드래그할 수 있게 해주는 macOS 메뉴바 유틸리티입니다.
 
-When the user presses the global shortcut, the app opens a small HUD near the mouse pointer and shows files collected from preconfigured folders. Files can then be dragged directly from the HUD into apps such as Safari or Chrome.
+사용자가 글로벌 단축키를 누르면 마우스 포인터 근처에 HUD가 열리고, 미리 등록한 폴더 안의 파일 목록이 표시됩니다. 여기서 파일을 바로 Safari, Chrome 같은 브라우저 업로드 영역으로 드래그할 수 있습니다.
 
-## Current MVP
+## 현재 MVP 기능
 
-- macOS-native SwiftUI/AppKit menu bar app
-- Global shortcut: `⌥⌘G`
-- Configurable folder list with add, remove, and reordering
-- Recursive file indexing across configured folders
-- HUD positioned near the mouse pointer
-- Drag-and-drop from HUD rows using file URLs
-- Basic folder status reporting in Settings
+- macOS 네이티브 SwiftUI/AppKit 메뉴바 앱
+- 글로벌 단축키: `⌥⌘G`
+- 폴더 추가, 삭제, 순서 변경
+- 등록한 폴더들을 재귀적으로 스캔하여 파일 인덱싱
+- 마우스 포인터 근처에 HUD 표시
+- HUD 파일 행에서 `file://` URL 기반 드래그앤드롭 지원
+- 설정 창에서 폴더 상태 표시
 
-## Project Layout
+## 프로젝트 구조
 
-- `Sources/FilePortal`: app entrypoint, menu bar app, settings window, HUD panel integration
-- `Sources/FilePortalKit`: models, folder persistence, file indexing, HUD positioning logic
-- `Sources/FilePortalUI`: reusable HUD SwiftUI views and hosting controller
-- `Sources/FilePortalChecks`: executable regression checks for core logic and HUD hosting behavior
-- `script/build_and_run.sh`: build, bundle, and run helper for the app
+- `Sources/FilePortal`: 앱 진입점, 메뉴바 앱, 설정 창, HUD 패널 연동
+- `Sources/FilePortalKit`: 모델, 폴더 저장소, 파일 인덱싱, HUD 위치 계산 로직
+- `Sources/FilePortalUI`: HUD SwiftUI 뷰와 hosting controller
+- `Sources/FilePortalChecks`: 핵심 로직과 HUD 호스팅 회귀 검증 실행 타깃
+- `script/build_and_run.sh`: 앱 빌드, 번들 생성, 실행 스크립트
 
-## Requirements
+## 요구 사항
 
-- macOS 14 or later
-- Xcode installed and selected as the active developer directory
-- Swift 6.2 toolchain
+- macOS 14 이상
+- Xcode 설치 및 활성 developer directory 설정
+- Swift 6.2 툴체인
 
-If `xcodebuild` is not available, switch to Xcode first:
+`xcodebuild`가 잡히지 않으면 먼저 아래를 실행합니다.
 
 ```bash
 sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 sudo xcodebuild -runFirstLaunch
 ```
 
-## Run
+## 실행
 
-Use the project helper script:
+앱 실행:
 
 ```bash
 ./script/build_and_run.sh
 ```
 
-Verification run:
+실행 검증:
 
 ```bash
 ./script/build_and_run.sh --verify
 ```
 
-## Checks
+## 검증
 
-Core regression checks:
+핵심 회귀 검증:
 
 ```bash
 swift run FilePortalChecks
 ```
 
-Build only:
+앱 빌드만 수행:
 
 ```bash
 swift build --product FilePortal
 ```
 
-## Usage
+## 사용 방법
 
-1. Launch the app.
-2. Open `Settings…` from the menu bar item.
-3. Add one or more folders that contain files you often upload.
-4. Press `⌥⌘G` to open the HUD near the mouse pointer.
-5. Drag a file row from the HUD into a browser upload target.
+1. 앱을 실행합니다.
+2. 메뉴바 아이콘에서 `Settings…`를 엽니다.
+3. 자주 첨부하는 파일이 들어 있는 폴더를 하나 이상 추가합니다.
+4. `⌥⌘G`를 눌러 마우스 포인터 근처에 HUD를 엽니다.
+5. HUD의 파일 행을 브라우저 업로드 영역으로 드래그합니다.
 
-## Notes
+## 참고
 
-- The app currently assumes direct local execution or direct distribution, not Mac App Store sandboxing.
-- Real-time file system watching is not included in the MVP.
-- Search, preview, tagging, and pinned files are not included yet.
+- 현재 버전은 로컬 실행 또는 직접 배포를 가정하며, Mac App Store 샌드박스는 아직 대응하지 않습니다.
+- 실시간 파일 시스템 감시는 아직 포함되어 있지 않습니다.
+- 검색, 미리보기, 태그, 핀 고정 기능은 아직 포함되어 있지 않습니다.
