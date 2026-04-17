@@ -35,14 +35,14 @@ public struct FileIndexService: Sendable {
               rootValues.isDirectory == true else {
             return (
                 [],
-                FolderScanStatus(id: folder.id, folderURL: folder.url, state: .unavailable("Folder is missing or not a directory"))
+                FolderScanStatus(id: folder.id, folderURL: folder.url, state: .unavailable("폴더가 없거나 폴더가 아닙니다"))
             )
         }
 
         guard rootValues.isReadable == true else {
             return (
                 [],
-                FolderScanStatus(id: folder.id, folderURL: folder.url, state: .unavailable("Folder is not readable"))
+                FolderScanStatus(id: folder.id, folderURL: folder.url, state: .unavailable("폴더를 읽을 수 없습니다"))
             )
         }
 
@@ -54,7 +54,7 @@ public struct FileIndexService: Sendable {
         ) else {
             return (
                 [],
-                FolderScanStatus(id: folder.id, folderURL: folder.url, state: .unavailable("Folder could not be scanned"))
+                FolderScanStatus(id: folder.id, folderURL: folder.url, state: .unavailable("폴더를 스캔할 수 없습니다"))
             )
         }
 

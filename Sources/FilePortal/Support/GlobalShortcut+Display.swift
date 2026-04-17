@@ -59,7 +59,7 @@ private extension UInt32 {
         case UInt32(kVK_ANSI_X): return "X"
         case UInt32(kVK_ANSI_Y): return "Y"
         case UInt32(kVK_ANSI_Z): return "Z"
-        default: return "Key \(self)"
+        default: return "키 \(self)"
         }
     }
 }

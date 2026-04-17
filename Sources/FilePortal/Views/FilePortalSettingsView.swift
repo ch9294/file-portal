@@ -9,18 +9,18 @@ struct FilePortalSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Folder Sources")
+                Text("폴더 목록")
                     .font(.title2.weight(.semibold))
 
-                Text("Files from these folders appear in the HUD. Current shortcut: \(appController.shortcutDisplayName)")
+                Text("이 폴더들의 파일이 HUD에 표시됩니다. 현재 단축키: \(appController.shortcutDisplayName)")
                     .foregroundStyle(.secondary)
             }
 
             if appController.folders.isEmpty {
                 ContentUnavailableView(
-                    "No folders added",
+                    "추가된 폴더가 없습니다",
                     systemImage: "folder.badge.plus",
-                    description: Text("Add one or more folders that usually contain the files you drag into browsers.")
+                    description: Text("브라우저에 자주 첨부하는 파일이 들어 있는 폴더를 하나 이상 추가하세요.")
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -35,11 +35,11 @@ struct FilePortalSettingsView: View {
             }
 
             HStack {
-                Button("Add Folder") {
+                Button("폴더 추가") {
                     appController.addFolder()
                 }
 
-                Button("Remove") {
+                Button("삭제") {
                     guard let selectedFolderID else {
                         return
                     }
@@ -51,7 +51,7 @@ struct FilePortalSettingsView: View {
                 Divider()
                     .frame(height: 20)
 
-                Button("Move Up") {
+                Button("위로 이동") {
                     guard let selectedFolderID else {
                         return
                     }
@@ -59,7 +59,7 @@ struct FilePortalSettingsView: View {
                 }
                 .disabled(!canMoveSelectedFolderUp)
 
-                Button("Move Down") {
+                Button("아래로 이동") {
                     guard let selectedFolderID else {
                         return
                     }
@@ -69,7 +69,7 @@ struct FilePortalSettingsView: View {
 
                 Spacer()
 
-                Button("Refresh Now") {
+                Button("지금 새로고침") {
                     appController.refreshIndexNow()
                 }
             }
@@ -111,7 +111,7 @@ private struct FolderRowView: View {
 
             switch status {
             case .available:
-                Text("Ready")
+                Text("준비됨")
                     .font(.caption)
                     .foregroundStyle(.green)
             case .unavailable(let message):

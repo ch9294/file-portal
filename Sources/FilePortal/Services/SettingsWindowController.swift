@@ -12,7 +12,7 @@ final class SettingsWindowController: NSWindowController {
         let hostingController = NSHostingController(rootView: contentView)
 
         let window = NSWindow(contentViewController: hostingController)
-        window.title = "File Portal Settings"
+        window.title = "파일 포털 설정"
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.setContentSize(NSSize(width: 560, height: 420))
         window.isReleasedWhenClosed = false
