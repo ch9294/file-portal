@@ -45,7 +45,6 @@ final class HUDPresenter {
             diagnosticsSummary: diagnosticsSummary,
             panelSize: size
         )
-        hostingController.updateRootView()
 
         panel.setFrame(CGRect(origin: origin, size: size), display: true)
         panel.contentView?.frame = CGRect(origin: .zero, size: size)
@@ -53,6 +52,7 @@ final class HUDPresenter {
     }
 
     func hide() {
+        viewModel.clearInteractionState()
         panel.orderOut(nil)
     }
 
@@ -71,8 +71,8 @@ final class HUDPresenter {
 
     private func panelSize(for files: [IndexedFile]) -> CGSize {
         let rowCount = max(files.count, 1)
-        let height = min(max(CGFloat(rowCount) * 54 + 74, 170), 420)
-        return CGSize(width: 360, height: height)
+        let height = min(max(CGFloat(rowCount) * 56 + 96, 280), 460)
+        return CGSize(width: 760, height: height)
     }
 }
 
