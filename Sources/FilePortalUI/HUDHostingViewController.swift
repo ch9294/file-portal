@@ -37,7 +37,5 @@ public final class HUDHostingViewController: NSViewController {
         self.view = container
     }
 
-    public func updateRootView() {
-        hostingView.rootView = HUDContentView(viewModel: viewModel, onOpenSettings: onOpenSettings)
-    }
+    public func updateRootView() {}
 }

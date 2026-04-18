@@ -3,6 +3,7 @@ import CoreGraphics
 import FilePortalKit
 import FilePortalUI
 import Foundation
+import PDFKit
 
 @main
 struct FilePortalChecks {
@@ -11,6 +12,11 @@ struct FilePortalChecks {
         try testFileIndexServiceRecursesSortsAndFiltersUnsupportedEntries()
         try testFileIndexServiceAppliesGlobalLimit()
         try testFileIndexServiceReturnsRealConfiguredFolderFiles()
+        try testPreviewClassifierDetectsSupportedKinds()
+        try testPDFPreviewInspectorHandlesPasswordProtectedDocuments()
+        try testSelectionLogicFollowsClickAndCommandClickRules()
+        try testDragPayloadUsesCurrentSelectionOrDraggedFile()
+        try testPreviewStateFallsBackFromHoverToSelectionSummary()
         try testHUDPositionerDefaultsToPointerBottomRightOffset()
         try testHUDPositionerClampsInsideVisibleFrame()
         try testHUDHostingViewFillsConfiguredPanelForFiles()
@@ -117,6 +123,130 @@ struct FilePortalChecks {
         try expect(snapshot.files.first?.name == "resume.pdf", "Expected indexed file metadata to flow into the HUD source list")
     }
 
+    private static func testPreviewClassifierDetectsSupportedKinds() throws {
+        let classifier = PreviewClassifier()
+
+        try expect(classifier.kind(for: URL(fileURLWithPath: "/tmp/photo.png")) == .image, "Expected PNG files to preview as images")
+        try expect(classifier.kind(for: URL(fileURLWithPath: "/tmp/manual.pdf")) == .pdf, "Expected PDF files to preview as PDFs")
+        try expect(classifier.kind(for: URL(fileURLWithPath: "/tmp/demo.mov")) == .video, "Expected MOV files to preview as videos")
+        try expect(classifier.kind(for: URL(fileURLWithPath: "/tmp/archive.zip")) == .unsupported, "Expected unsupported files to fall back")
+    }
+
+    private static func testPDFPreviewInspectorHandlesPasswordProtectedDocuments() throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let plainPDF = root.appendingPathComponent("plain.pdf")
+        let protectedPDF = root.appendingPathComponent("protected.pdf")
+
+        try writePDF(to: plainPDF, userPassword: nil)
+        try writePDF(to: protectedPDF, userPassword: "secret")
+
+        try expect(
+            PDFPreviewInspector.inspect(fileURL: plainPDF) == .available,
+            "Expected plain PDFs to remain previewable"
+        )
+        try expect(
+            PDFPreviewInspector.inspect(fileURL: protectedPDF) == .passwordProtected,
+            "Expected password-protected PDFs to opt out of embedded PDFView rendering"
+        )
+    }
+
+    private static func testSelectionLogicFollowsClickAndCommandClickRules() throws {
+        let alphaID = "/tmp/alpha.png"
+        let betaID = "/tmp/beta.pdf"
+        let gammaID = "/tmp/gamma.mov"
+
+        let firstSelection = HUDInteractionLogic.selectionAfterClick(
+            currentSelectedFileIDs: [],
+            clickedFileID: alphaID,
+            commandPressed: false
+        )
+        try expect(firstSelection == [alphaID], "Expected a regular click to replace selection")
+
+        let appendedSelection = HUDInteractionLogic.selectionAfterClick(
+            currentSelectedFileIDs: firstSelection,
+            clickedFileID: betaID,
+            commandPressed: true
+        )
+        try expect(appendedSelection == [alphaID, betaID], "Expected Command-click to append selection")
+
+        let toggledOffSelection = HUDInteractionLogic.selectionAfterClick(
+            currentSelectedFileIDs: appendedSelection,
+            clickedFileID: alphaID,
+            commandPressed: true
+        )
+        try expect(toggledOffSelection == [betaID], "Expected Command-click on a selected row to toggle it off")
+
+        let resetSelection = HUDInteractionLogic.selectionAfterClick(
+            currentSelectedFileIDs: toggledOffSelection,
+            clickedFileID: gammaID,
+            commandPressed: false
+        )
+        try expect(resetSelection == [gammaID], "Expected a regular click to collapse selection back to the clicked row")
+    }
+
+    private static func testDragPayloadUsesCurrentSelectionOrDraggedFile() throws {
+        let files = [
+            sampleIndexedFile(named: "alpha.png"),
+            sampleIndexedFile(named: "beta.pdf"),
+            sampleIndexedFile(named: "gamma.mov")
+        ]
+
+        let selectedPayload = HUDInteractionLogic.dragPayload(
+            files: files,
+            selectedFileIDs: [files[0].id, files[2].id],
+            draggedFileID: files[2].id
+        )
+        try expect(selectedPayload.map(\.id) == [files[0].id, files[2].id], "Expected dragging a selected row to include all selected files in HUD order")
+
+        let singlePayload = HUDInteractionLogic.dragPayload(
+            files: files,
+            selectedFileIDs: [files[0].id, files[2].id],
+            draggedFileID: files[1].id
+        )
+        try expect(singlePayload.map(\.id) == [files[1].id], "Expected dragging an unselected row to fall back to the dragged file only")
+    }
+
+    private static func testPreviewStateFallsBackFromHoverToSelectionSummary() throws {
+        let files = [
+            sampleIndexedFile(named: "alpha.png"),
+            sampleIndexedFile(named: "beta.pdf"),
+            sampleIndexedFile(named: "gamma.txt")
+        ]
+
+        let hoveredState = HUDInteractionLogic.previewState(
+            files: files,
+            selectedFileIDs: [files[1].id, files[2].id],
+            hoveredFileID: files[0].id
+        )
+        try expect(hoveredState == .image(fileID: files[0].id), "Expected hover to override selection summary for preview")
+
+        let singleSelectionState = HUDInteractionLogic.previewState(
+            files: files,
+            selectedFileIDs: [files[1].id],
+            hoveredFileID: nil
+        )
+        try expect(singleSelectionState == .pdf(fileID: files[1].id), "Expected a single selected PDF to stay previewable without hover")
+
+        let multiSelectionState = HUDInteractionLogic.previewState(
+            files: files,
+            selectedFileIDs: [files[1].id, files[2].id],
+            hoveredFileID: nil
+        )
+        try expect(
+            multiSelectionState == .multiSelectionSummary(count: 2, primaryFileID: files[1].id),
+            "Expected multiple selected rows without hover to fall back to a summary state"
+        )
+
+        let unsupportedState = HUDInteractionLogic.previewState(
+            files: files,
+            selectedFileIDs: [files[2].id],
+            hoveredFileID: nil
+        )
+        try expect(unsupportedState == .unsupported(fileID: files[2].id), "Expected unsupported file previews to expose fallback state")
+    }
+
     private static func testHUDPositionerDefaultsToPointerBottomRightOffset() throws {
         let origin = HUDPositioner.panelOrigin(
             pointer: CGPoint(x: 100, y: 200),
@@ -145,15 +275,15 @@ struct FilePortalChecks {
             files: [sampleIndexedFile(named: "portfolio.pdf")],
             shortcutDisplayName: "⌥⌘G",
             diagnosticsSummary: "files=1",
-            panelSize: CGSize(width: 360, height: 220)
+            panelSize: CGSize(width: 760, height: 320)
         )
         let controller = HUDHostingViewController(viewModel: viewModel, onOpenSettings: {})
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(origin: .zero, size: viewModel.panelSize)
         controller.view.layoutSubtreeIfNeeded()
 
-        try expect(controller.view.fittingSize.width >= 320, "Expected non-empty HUD host to keep a visible width")
-        try expect(controller.view.fittingSize.height >= 180, "Expected non-empty HUD host to keep a visible height")
+        try expect(controller.view.fittingSize.width >= 700, "Expected non-empty HUD host to keep a visible two-column width")
+        try expect(controller.view.fittingSize.height >= 260, "Expected non-empty HUD host to keep a visible preview height")
         try expect(controller.view.subviews.first?.frame.width == controller.view.bounds.width, "Expected hosting view to fill the HUD container width")
         try expect(controller.view.subviews.first?.frame.height == controller.view.bounds.height, "Expected hosting view to fill the HUD container height")
     }
@@ -164,21 +294,46 @@ struct FilePortalChecks {
             files: [],
             shortcutDisplayName: "⌥⌘G",
             diagnosticsSummary: "files=0",
-            panelSize: CGSize(width: 360, height: 170)
+            panelSize: CGSize(width: 760, height: 280)
         )
         let controller = HUDHostingViewController(viewModel: viewModel, onOpenSettings: {})
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(origin: .zero, size: viewModel.panelSize)
         controller.view.layoutSubtreeIfNeeded()
 
-        try expect(controller.view.fittingSize.width >= 320, "Expected empty-state HUD host to keep a visible width")
-        try expect(controller.view.fittingSize.height >= 150, "Expected empty-state HUD host to keep a visible height")
+        try expect(controller.view.fittingSize.width >= 700, "Expected empty-state HUD host to keep a visible two-column width")
+        try expect(controller.view.fittingSize.height >= 240, "Expected empty-state HUD host to keep a visible preview height")
     }
 
     private static func makeTemporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
+    }
+
+    private static func writePDF(to url: URL, userPassword: String?) throws {
+        var mediaBox = CGRect(x: 0, y: 0, width: 320, height: 240)
+        var options: [String: String] = [:]
+        if let userPassword {
+            options[kCGPDFContextUserPassword as String] = userPassword
+            options[kCGPDFContextOwnerPassword as String] = "owner-\(userPassword)"
+        }
+        guard let consumer = CGDataConsumer(url: url as CFURL),
+              let context = CGContext(
+                consumer: consumer,
+                mediaBox: &mediaBox,
+                options.isEmpty ? nil : options as CFDictionary
+              ) else {
+            throw CheckFailure("Could not create PDF test fixture")
+        }
+
+        context.beginPDFPage(nil)
+        context.setFillColor(NSColor.white.cgColor)
+        context.fill(mediaBox)
+        context.endPDFPage()
+        context.closePDF()
+
+        try expect(PDFDocument(url: url) != nil, "Expected generated PDF fixture to be readable by PDFKit")
     }
 
     private static func sampleIndexedFile(named name: String) -> IndexedFile {
