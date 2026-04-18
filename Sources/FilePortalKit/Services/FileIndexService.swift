@@ -1,15 +1,18 @@
 import Foundation
 
 public struct FileIndexService: Sendable {
+    private let previewClassifier = PreviewClassifier()
+
     public init() {}
 
-    public func indexFiles(in folders: [ConfiguredFolder], limit: Int) throws -> [IndexedFile] {
+    public func indexFiles(in folders: [ConfiguredFolder], limit: Int? = nil) throws -> [IndexedFile] {
         scanFolders(folders, limit: limit).files
     }
 
-    public func scanFolders(_ folders: [ConfiguredFolder], limit: Int) -> FileIndexSnapshot {
+    public func scanFolders(_ folders: [ConfiguredFolder], limit: Int? = nil) -> FileIndexSnapshot {
         let resourceKeys: Set<URLResourceKey> = [
             .isRegularFileKey,
+            .creationDateKey,
             .contentModificationDateKey,
             .fileSizeKey,
             .isDirectoryKey,
@@ -22,10 +25,10 @@ public struct FileIndexService: Sendable {
 
         let files = perFolderResults
             .flatMap(\.files)
-            .sorted(by: { $0.modifiedAt > $1.modifiedAt })
+            .sorted(by: sortByModifiedDateDescending)
 
         return FileIndexSnapshot(
-            files: Array(files.prefix(limit)),
+            files: applyLimit(limit, to: files),
             statuses: perFolderResults.map(\.status)
         )
     }
@@ -75,7 +78,9 @@ public struct FileIndexService: Sendable {
                     name: fileURL.lastPathComponent,
                     parentFolderID: folder.id,
                     parentFolderName: folderName,
+                    createdAt: values.creationDate ?? values.contentModificationDate ?? .distantPast,
                     modifiedAt: values.contentModificationDate ?? .distantPast,
+                    category: previewClassifier.category(for: fileURL),
                     size: values.fileSize.map(Int64.init)
                 )
             )
@@ -85,5 +90,21 @@ public struct FileIndexService: Sendable {
             files,
             FolderScanStatus(id: folder.id, folderURL: folder.url, state: .available)
         )
+    }
+
+    private func applyLimit(_ limit: Int?, to files: [IndexedFile]) -> [IndexedFile] {
+        guard let limit else {
+            return files
+        }
+
+        return Array(files.prefix(limit))
+    }
+
+    private func sortByModifiedDateDescending(lhs: IndexedFile, rhs: IndexedFile) -> Bool {
+        if lhs.modifiedAt != rhs.modifiedAt {
+            return lhs.modifiedAt > rhs.modifiedAt
+        }
+
+        return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
     }
 }

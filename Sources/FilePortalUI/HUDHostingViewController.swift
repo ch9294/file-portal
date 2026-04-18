@@ -7,11 +7,27 @@ public final class HUDHostingViewController: NSViewController {
 
     private let hostingView: NSHostingView<HUDContentView>
     private let onOpenSettings: () -> Void
+    private let onResizeDragChanged: (CGFloat) -> Void
+    private let onResizeDragEnded: () -> Void
 
-    public init(viewModel: HUDViewModel, onOpenSettings: @escaping () -> Void) {
+    public init(
+        viewModel: HUDViewModel,
+        onOpenSettings: @escaping () -> Void,
+        onResizeDragChanged: @escaping (CGFloat) -> Void = { _ in },
+        onResizeDragEnded: @escaping () -> Void = {}
+    ) {
         self.viewModel = viewModel
         self.onOpenSettings = onOpenSettings
-        self.hostingView = NSHostingView(rootView: HUDContentView(viewModel: viewModel, onOpenSettings: onOpenSettings))
+        self.onResizeDragChanged = onResizeDragChanged
+        self.onResizeDragEnded = onResizeDragEnded
+        self.hostingView = NSHostingView(
+            rootView: HUDContentView(
+                viewModel: viewModel,
+                onOpenSettings: onOpenSettings,
+                onResizeDragChanged: onResizeDragChanged,
+                onResizeDragEnded: onResizeDragEnded
+            )
+        )
         super.init(nibName: nil, bundle: nil)
     }
 

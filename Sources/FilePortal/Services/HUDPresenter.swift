@@ -4,7 +4,7 @@ import FilePortalUI
 import SwiftUI
 
 @MainActor
-final class HUDPresenter {
+final class HUDPresenter: NSObject, NSWindowDelegate {
     private weak var appController: AppController?
     private lazy var viewModel = HUDViewModel()
     private lazy var hostingController = HUDHostingViewController(
@@ -12,12 +12,20 @@ final class HUDPresenter {
         onOpenSettings: { [weak self] in
             self?.hide()
             self?.appController?.showSettings()
+        },
+        onResizeDragChanged: { [weak self] widthDelta in
+            self?.resizePanel(widthDelta: widthDelta)
+        },
+        onResizeDragEnded: { [weak self] in
+            self?.finishPanelResize()
         }
     )
     private lazy var panel: HUDPanel = makePanel()
+    private var resizeOriginFrame: CGRect?
 
     init(appController: AppController) {
         self.appController = appController
+        super.init()
     }
 
     var isVisible: Bool {
@@ -33,10 +41,10 @@ final class HUDPresenter {
     }
 
     func update(files: [IndexedFile], shortcutDisplayName: String, diagnosticsSummary: String?) {
-        let size = panelSize(for: files)
         let mouseLocation = NSEvent.mouseLocation
         let screen = screen(containing: mouseLocation) ?? NSScreen.main
         let visibleFrame = screen?.visibleFrame ?? NSScreen.screens.first?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1200, height: 800)
+        let size = panelSize(for: files, visibleFrame: visibleFrame)
         let origin = HUDPositioner.panelOrigin(pointer: mouseLocation, panelSize: size, visibleFrame: visibleFrame)
 
         viewModel.update(
@@ -56,8 +64,51 @@ final class HUDPresenter {
         panel.orderOut(nil)
     }
 
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        let visibleFrame = sender.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1200, height: 800)
+        let width = HUDPanelSizing.clampedWidth(preferredWidth: frameSize.width, visibleFrame: visibleFrame)
+        let constrainedSize = NSSize(width: width, height: sender.frame.height)
+        viewModel.panelSize = constrainedSize
+        return constrainedSize
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) {
+        let width = panel.frame.width
+        appController?.updateHUDWidth(width)
+        viewModel.panelSize = panel.frame.size
+    }
+
+    func resizePanel(widthDelta: CGFloat) {
+        guard panel.isVisible else {
+            return
+        }
+
+        if resizeOriginFrame == nil {
+            resizeOriginFrame = panel.frame
+        }
+
+        let visibleFrame = panel.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1200, height: 800)
+        let originalFrame = resizeOriginFrame ?? panel.frame
+        let resizedFrame = HUDPanelSizing.resizedFrame(
+            originalFrame: originalFrame,
+            widthDelta: widthDelta,
+            visibleFrame: visibleFrame
+        )
+
+        panel.setFrame(resizedFrame, display: true)
+        viewModel.panelSize = resizedFrame.size
+    }
+
+    func finishPanelResize() {
+        resizeOriginFrame = nil
+        let width = panel.frame.width
+        appController?.updateHUDWidth(width)
+        viewModel.panelSize = panel.frame.size
+    }
+
     private func makePanel() -> HUDPanel {
         let panel = HUDPanel()
+        panel.delegate = self
         panel.contentViewController = hostingController
         panel.onClose = { [weak self] in
             self?.hide()
@@ -69,10 +120,11 @@ final class HUDPresenter {
         NSScreen.screens.first(where: { NSMouseInRect(point, $0.frame, false) })
     }
 
-    private func panelSize(for files: [IndexedFile]) -> CGSize {
-        let rowCount = max(files.count, 1)
-        let height = min(max(CGFloat(rowCount) * 56 + 96, 280), 460)
-        return CGSize(width: 760, height: height)
+    private func panelSize(for files: [IndexedFile], visibleFrame: CGRect) -> CGSize {
+        let preferredWidth = appController?.preferredHUDWidth
+        let width = HUDPanelSizing.clampedWidth(preferredWidth: preferredWidth, visibleFrame: visibleFrame)
+        let height = HUDPanelSizing.panelHeight(forRowCount: files.count)
+        return CGSize(width: width, height: height)
     }
 }
 
@@ -82,7 +134,7 @@ private final class HUDPanel: NSPanel {
     init() {
         super.init(
             contentRect: .zero,
-            styleMask: [.borderless, .nonactivatingPanel],
+            styleMask: [.borderless, .nonactivatingPanel, .resizable],
             backing: .buffered,
             defer: false
         )

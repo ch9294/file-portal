@@ -9,14 +9,20 @@ import PDFKit
 struct FilePortalChecks {
     static func main() throws {
         try testFolderStorePersistsMutations()
+        try testFolderStorePersistsHUDWidth()
         try testFileIndexServiceRecursesSortsAndFiltersUnsupportedEntries()
-        try testFileIndexServiceAppliesGlobalLimit()
+        try testFileIndexServiceIndexesAllFilesWhenLimitIsUnlimited()
         try testFileIndexServiceReturnsRealConfiguredFolderFiles()
         try testPreviewClassifierDetectsSupportedKinds()
         try testPDFPreviewInspectorHandlesPasswordProtectedDocuments()
         try testSelectionLogicFollowsClickAndCommandClickRules()
         try testDragPayloadUsesCurrentSelectionOrDraggedFile()
         try testPreviewStateFallsBackFromHoverToSelectionSummary()
+        try testHUDViewModelFiltersAndSortsDisplayedFiles()
+        try testHUDViewModelDropsSelectionForFilteredOutFiles()
+        try testHUDPanelSizingClampsPersistedWidth()
+        try testHUDPanelSizingResizesWidthFromDragDelta()
+        try testHUDPanelSizingUsesTallerDefaultHeight()
         try testHUDPositionerDefaultsToPointerBottomRightOffset()
         try testHUDPositionerClampsInsideVisibleFrame()
         try testHUDHostingViewFillsConfiguredPanelForFiles()
@@ -45,6 +51,21 @@ struct FilePortalChecks {
         try expect(reloaded.settings.folders.count == 1, "Expected one persisted folder after reload")
         try expect(reloaded.settings.folders.first?.url == folderB, "Expected reloaded folder to keep moved order")
         try expect(reloaded.settings.folders.first?.displayOrder == 0, "Expected persisted display order to be normalized")
+    }
+
+    private static func testFolderStorePersistsHUDWidth() throws {
+        let suiteName = "FilePortalChecks.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            throw CheckFailure("Could not create isolated UserDefaults suite")
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = FolderStore(defaults: defaults)
+        store.updateHUDWidth(980)
+
+        let reloaded = FolderStore(defaults: defaults)
+
+        try expect(reloaded.settings.hudWidth == 980, "Expected HUD width to persist across reloads")
     }
 
     private static func testFileIndexServiceRecursesSortsAndFiltersUnsupportedEntries() throws {
@@ -87,7 +108,7 @@ struct FilePortalChecks {
         try expect(!files.contains(where: { $0.name == "Contents.txt" }), "Expected package contents to be excluded")
     }
 
-    private static func testFileIndexServiceAppliesGlobalLimit() throws {
+    private static func testFileIndexServiceIndexesAllFilesWhenLimitIsUnlimited() throws {
         let root = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
 
@@ -102,11 +123,11 @@ struct FilePortalChecks {
 
         let folder = ConfiguredFolder(id: UUID(), url: root, displayOrder: 0)
         let service = FileIndexService()
-        let files = try service.indexFiles(in: [folder], limit: 50)
+        let files = try service.indexFiles(in: [folder], limit: nil)
 
-        try expect(files.count == 50, "Expected file list to honor the HUD limit")
+        try expect(files.count == 60, "Expected unlimited indexing to keep all files for HUD filtering")
         try expect(files.first?.name == "file-59.txt", "Expected newest file to remain first after limiting")
-        try expect(files.last?.name == "file-10.txt", "Expected oldest retained file to be the 50th newest file")
+        try expect(files.last?.name == "file-0.txt", "Expected oldest file to remain when no HUD limit is applied")
     }
 
     private static func testFileIndexServiceReturnsRealConfiguredFolderFiles() throws {
@@ -121,6 +142,8 @@ struct FilePortalChecks {
 
         try expect(snapshot.files.count == 1, "Expected a readable configured folder to produce at least one indexed file")
         try expect(snapshot.files.first?.name == "resume.pdf", "Expected indexed file metadata to flow into the HUD source list")
+        try expect(snapshot.files.first?.createdAt != nil, "Expected indexed file to expose a creation date")
+        try expect(snapshot.files.first?.category == .pdf, "Expected indexed file to carry its category for HUD filtering")
     }
 
     private static func testPreviewClassifierDetectsSupportedKinds() throws {
@@ -247,6 +270,97 @@ struct FilePortalChecks {
         try expect(unsupportedState == .unsupported(fileID: files[2].id), "Expected unsupported file previews to expose fallback state")
     }
 
+    @MainActor
+    private static func testHUDViewModelFiltersAndSortsDisplayedFiles() throws {
+        let files = [
+            sampleIndexedFile(named: "zebra.mov", category: .video, createdAt: 30, modifiedAt: 200),
+            sampleIndexedFile(named: "alpha.txt", category: .text, createdAt: 20, modifiedAt: 100),
+            sampleIndexedFile(named: "manual.pdf", category: .pdf, createdAt: 10, modifiedAt: 300),
+        ]
+
+        let viewModel = HUDViewModel(
+            files: files,
+            shortcutDisplayName: "⌥⌘G",
+            diagnosticsSummary: "files=3",
+            panelSize: CGSize(width: 760, height: 320)
+        )
+
+        try expect(viewModel.displayedFiles.map(\.name) == ["manual.pdf", "zebra.mov", "alpha.txt"], "Expected HUD default sort to remain newest modified first")
+
+        viewModel.searchText = "a"
+        try expect(viewModel.displayedFiles.map(\.name) == ["manual.pdf", "zebra.mov", "alpha.txt"], "Expected live search to match file names case-insensitively")
+
+        viewModel.selectedFilter = .text
+        try expect(viewModel.displayedFiles.map(\.name) == ["alpha.txt"], "Expected file type filter to narrow displayed files")
+
+        viewModel.selectedSort = .name
+        viewModel.selectedFilter = .all
+        try expect(viewModel.displayedFiles.map(\.name) == ["alpha.txt", "manual.pdf", "zebra.mov"], "Expected name sort to use ascending localized order")
+    }
+
+    @MainActor
+    private static func testHUDViewModelDropsSelectionForFilteredOutFiles() throws {
+        let files = [
+            sampleIndexedFile(named: "alpha.png", category: .image),
+            sampleIndexedFile(named: "beta.txt", category: .text),
+        ]
+
+        let viewModel = HUDViewModel(
+            files: files,
+            shortcutDisplayName: "⌥⌘G",
+            diagnosticsSummary: "files=2",
+            panelSize: CGSize(width: 760, height: 320)
+        )
+
+        viewModel.handleClick(on: files[0].id, commandPressed: false)
+        viewModel.handleHover(for: files[0].id, isHovering: true)
+        try expect(viewModel.selectedFileIDs == [files[0].id], "Expected precondition selection to be set")
+
+        viewModel.selectedFilter = .text
+        try expect(viewModel.selectedFileIDs.isEmpty, "Expected filtered-out rows to be removed from selection")
+        try expect(viewModel.hoveredFileID == nil, "Expected hover to reset when result set changes")
+    }
+
+    private static func testHUDPanelSizingClampsPersistedWidth() throws {
+        let visibleFrame = CGRect(x: 0, y: 0, width: 1024, height: 768)
+
+        try expect(
+            HUDPanelSizing.clampedWidth(preferredWidth: 1500, visibleFrame: visibleFrame) == 992,
+            "Expected persisted width to clamp to visible frame width minus HUD margin"
+        )
+        try expect(
+            HUDPanelSizing.clampedWidth(preferredWidth: 600, visibleFrame: visibleFrame) == 760,
+            "Expected persisted width to respect the HUD minimum width"
+        )
+    }
+
+    private static func testHUDPanelSizingResizesWidthFromDragDelta() throws {
+        let visibleFrame = CGRect(x: 0, y: 0, width: 1200, height: 800)
+        let originalFrame = CGRect(x: 100, y: 200, width: 760, height: 320)
+
+        let expandedFrame = HUDPanelSizing.resizedFrame(
+            originalFrame: originalFrame,
+            widthDelta: 140,
+            visibleFrame: visibleFrame
+        )
+        try expect(expandedFrame.origin.x == originalFrame.origin.x, "Expected drag resizing to keep the HUD anchored on the left edge")
+        try expect(expandedFrame.width == 900, "Expected positive width deltas to expand the HUD")
+
+        let minimumFrame = HUDPanelSizing.resizedFrame(
+            originalFrame: originalFrame,
+            widthDelta: -500,
+            visibleFrame: visibleFrame
+        )
+        try expect(minimumFrame.width == 760, "Expected drag resizing to respect the HUD minimum width")
+    }
+
+    private static func testHUDPanelSizingUsesTallerDefaultHeight() throws {
+        try expect(
+            HUDPanelSizing.panelHeight(forRowCount: 1) == 700,
+            "Expected the default HUD height to increase from 280pt to 700pt"
+        )
+    }
+
     private static func testHUDPositionerDefaultsToPointerBottomRightOffset() throws {
         let origin = HUDPositioner.panelOrigin(
             pointer: CGPoint(x: 100, y: 200),
@@ -336,14 +450,21 @@ struct FilePortalChecks {
         try expect(PDFDocument(url: url) != nil, "Expected generated PDF fixture to be readable by PDFKit")
     }
 
-    private static func sampleIndexedFile(named name: String) -> IndexedFile {
+    private static func sampleIndexedFile(
+        named name: String,
+        category: IndexedFileCategory? = nil,
+        createdAt: TimeInterval = 90,
+        modifiedAt: TimeInterval = 100
+    ) -> IndexedFile {
         IndexedFile(
             id: "/tmp/\(name)",
             fileURL: URL(fileURLWithPath: "/tmp/\(name)"),
             name: name,
             parentFolderID: UUID(),
             parentFolderName: "Samples",
-            modifiedAt: Date(timeIntervalSince1970: 100),
+            createdAt: Date(timeIntervalSince1970: createdAt),
+            modifiedAt: Date(timeIntervalSince1970: modifiedAt),
+            category: category ?? PreviewClassifier().category(for: URL(fileURLWithPath: "/tmp/\(name)")),
             size: 1024
         )
     }
