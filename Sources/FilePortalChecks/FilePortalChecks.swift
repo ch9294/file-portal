@@ -9,7 +9,6 @@ import PDFKit
 struct FilePortalChecks {
     static func main() throws {
         try testFolderStorePersistsMutations()
-        try testFolderStorePersistsHUDWidth()
         try testFileIndexServiceRecursesSortsAndFiltersUnsupportedEntries()
         try testFileIndexServiceIndexesAllFilesWhenLimitIsUnlimited()
         try testFileIndexServiceReturnsRealConfiguredFolderFiles()
@@ -20,8 +19,6 @@ struct FilePortalChecks {
         try testPreviewStateFallsBackFromHoverToSelectionSummary()
         try testHUDViewModelFiltersAndSortsDisplayedFiles()
         try testHUDViewModelDropsSelectionForFilteredOutFiles()
-        try testHUDPanelSizingClampsPersistedWidth()
-        try testHUDPanelSizingResizesWidthFromDragDelta()
         try testHUDPanelSizingUsesTallerDefaultHeight()
         try testHUDPositionerDefaultsToPointerBottomRightOffset()
         try testHUDPositionerClampsInsideVisibleFrame()
@@ -51,21 +48,6 @@ struct FilePortalChecks {
         try expect(reloaded.settings.folders.count == 1, "Expected one persisted folder after reload")
         try expect(reloaded.settings.folders.first?.url == folderB, "Expected reloaded folder to keep moved order")
         try expect(reloaded.settings.folders.first?.displayOrder == 0, "Expected persisted display order to be normalized")
-    }
-
-    private static func testFolderStorePersistsHUDWidth() throws {
-        let suiteName = "FilePortalChecks.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw CheckFailure("Could not create isolated UserDefaults suite")
-        }
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let store = FolderStore(defaults: defaults)
-        store.updateHUDWidth(980)
-
-        let reloaded = FolderStore(defaults: defaults)
-
-        try expect(reloaded.settings.hudWidth == 980, "Expected HUD width to persist across reloads")
     }
 
     private static func testFileIndexServiceRecursesSortsAndFiltersUnsupportedEntries() throws {
@@ -319,39 +301,6 @@ struct FilePortalChecks {
         viewModel.selectedFilter = .text
         try expect(viewModel.selectedFileIDs.isEmpty, "Expected filtered-out rows to be removed from selection")
         try expect(viewModel.hoveredFileID == nil, "Expected hover to reset when result set changes")
-    }
-
-    private static func testHUDPanelSizingClampsPersistedWidth() throws {
-        let visibleFrame = CGRect(x: 0, y: 0, width: 1024, height: 768)
-
-        try expect(
-            HUDPanelSizing.clampedWidth(preferredWidth: 1500, visibleFrame: visibleFrame) == 992,
-            "Expected persisted width to clamp to visible frame width minus HUD margin"
-        )
-        try expect(
-            HUDPanelSizing.clampedWidth(preferredWidth: 600, visibleFrame: visibleFrame) == 760,
-            "Expected persisted width to respect the HUD minimum width"
-        )
-    }
-
-    private static func testHUDPanelSizingResizesWidthFromDragDelta() throws {
-        let visibleFrame = CGRect(x: 0, y: 0, width: 1200, height: 800)
-        let originalFrame = CGRect(x: 100, y: 200, width: 760, height: 320)
-
-        let expandedFrame = HUDPanelSizing.resizedFrame(
-            originalFrame: originalFrame,
-            widthDelta: 140,
-            visibleFrame: visibleFrame
-        )
-        try expect(expandedFrame.origin.x == originalFrame.origin.x, "Expected drag resizing to keep the HUD anchored on the left edge")
-        try expect(expandedFrame.width == 900, "Expected positive width deltas to expand the HUD")
-
-        let minimumFrame = HUDPanelSizing.resizedFrame(
-            originalFrame: originalFrame,
-            widthDelta: -500,
-            visibleFrame: visibleFrame
-        )
-        try expect(minimumFrame.width == 760, "Expected drag resizing to respect the HUD minimum width")
     }
 
     private static func testHUDPanelSizingUsesTallerDefaultHeight() throws {

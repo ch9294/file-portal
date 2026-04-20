@@ -5,19 +5,10 @@ import SwiftUI
 public struct HUDContentView: View {
     @ObservedObject private var viewModel: HUDViewModel
     private let onOpenSettings: () -> Void
-    private let onResizeDragChanged: (CGFloat) -> Void
-    private let onResizeDragEnded: () -> Void
 
-    public init(
-        viewModel: HUDViewModel,
-        onOpenSettings: @escaping () -> Void,
-        onResizeDragChanged: @escaping (CGFloat) -> Void = { _ in },
-        onResizeDragEnded: @escaping () -> Void = {}
-    ) {
+    public init(viewModel: HUDViewModel, onOpenSettings: @escaping () -> Void) {
         self.viewModel = viewModel
         self.onOpenSettings = onOpenSettings
-        self.onResizeDragChanged = onResizeDragChanged
-        self.onResizeDragEnded = onResizeDragEnded
     }
 
     public var body: some View {
@@ -39,11 +30,6 @@ public struct HUDContentView: View {
             alignment: .topLeading
         )
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(alignment: .bottomTrailing) {
-            resizeHandle
-                .padding(.trailing, 14)
-                .padding(.bottom, 14)
-        }
         .padding(8)
     }
 
@@ -76,13 +62,6 @@ public struct HUDContentView: View {
             PreviewPaneView(viewModel: viewModel)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var resizeHandle: some View {
-        ResizeHandle(
-            onChanged: onResizeDragChanged,
-            onEnded: onResizeDragEnded
-        )
     }
 
     private var listPane: some View {
@@ -218,30 +197,6 @@ public struct HUDContentView: View {
             .frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-}
-
-private struct ResizeHandle: View {
-    let onChanged: (CGFloat) -> Void
-    let onEnded: () -> Void
-
-    var body: some View {
-        Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.secondary)
-            .frame(width: 26, height: 26)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        onChanged(value.translation.width)
-                    }
-                    .onEnded { _ in
-                        onEnded()
-                    }
-            )
-            .help("HUD 폭 조절")
     }
 }
 

@@ -42,10 +42,6 @@ final class AppController: ObservableObject {
         settings.hotkey.displayName
     }
 
-    var preferredHUDWidth: CGFloat? {
-        settings.hudWidth.map { CGFloat($0) }
-    }
-
     func toggleHUD() {
         if hudPresenter.isVisible {
             hudPresenter.hide()
@@ -126,11 +122,6 @@ final class AppController: ObservableObject {
 
     func status(for folder: ConfiguredFolder) -> FolderScanStatus.State {
         folderStatuses[folder.id]?.state ?? .available
-    }
-
-    func updateHUDWidth(_ width: CGFloat) {
-        folderStore.updateHUDWidth(Double(width))
-        settings = folderStore.settings
     }
 
     func quit() {

@@ -58,11 +58,6 @@ public final class FolderStore {
         persist()
     }
 
-    public func updateHUDWidth(_ hudWidth: Double?) {
-        settings.hudWidth = hudWidth
-        persist()
-    }
-
     private func persist() {
         settings = Self.normalize(settings: settings)
         guard let data = try? encoder.encode(settings) else {
@@ -76,8 +71,7 @@ public final class FolderStore {
             folders: settings.folders.enumerated().map { index, folder in
                 ConfiguredFolder(id: folder.id, url: folder.url, displayOrder: index)
             },
-            hotkey: settings.hotkey,
-            hudWidth: settings.hudWidth
+            hotkey: settings.hotkey
         )
     }
 }
