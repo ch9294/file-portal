@@ -4,7 +4,7 @@ import FilePortalUI
 import SwiftUI
 
 @MainActor
-final class HUDPresenter {
+final class HUDPresenter: NSObject, NSWindowDelegate {
     private weak var appController: AppController?
     private lazy var viewModel = HUDViewModel()
     private lazy var hostingController = HUDHostingViewController(
@@ -18,6 +18,7 @@ final class HUDPresenter {
 
     init(appController: AppController) {
         self.appController = appController
+        super.init()
     }
 
     var isVisible: Bool {
@@ -33,10 +34,10 @@ final class HUDPresenter {
     }
 
     func update(files: [IndexedFile], shortcutDisplayName: String, diagnosticsSummary: String?) {
-        let size = panelSize(for: files)
         let mouseLocation = NSEvent.mouseLocation
         let screen = screen(containing: mouseLocation) ?? NSScreen.main
         let visibleFrame = screen?.visibleFrame ?? NSScreen.screens.first?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1200, height: 800)
+        let size = panelSize(for: files)
         let origin = HUDPositioner.panelOrigin(pointer: mouseLocation, panelSize: size, visibleFrame: visibleFrame)
 
         viewModel.update(
@@ -58,6 +59,7 @@ final class HUDPresenter {
 
     private func makePanel() -> HUDPanel {
         let panel = HUDPanel()
+        panel.delegate = self
         panel.contentViewController = hostingController
         panel.onClose = { [weak self] in
             self?.hide()
@@ -70,8 +72,7 @@ final class HUDPresenter {
     }
 
     private func panelSize(for files: [IndexedFile]) -> CGSize {
-        let rowCount = max(files.count, 1)
-        let height = min(max(CGFloat(rowCount) * 56 + 96, 280), 460)
+        let height = HUDPanelSizing.panelHeight(forRowCount: files.count)
         return CGSize(width: 760, height: height)
     }
 }

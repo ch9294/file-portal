@@ -40,7 +40,7 @@ public struct HUDContentView: View {
                     .font(.headline)
                     .foregroundStyle(.primary)
 
-                Text("목록에서 선택하거나 드래그하고, 오른쪽에서 바로 미리보세요")
+                Text("검색, 필터링, 정렬 후 바로 드래그하고 오른쪽에서 미리보세요")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -65,17 +65,90 @@ public struct HUDContentView: View {
     }
 
     private var listPane: some View {
-        Group {
-            if viewModel.files.isEmpty {
-                emptyState
-            } else {
-                fileList
+        VStack(alignment: .leading, spacing: 12) {
+            if viewModel.hasIndexedFiles {
+                controlsBar
+            }
+
+            Group {
+                if !viewModel.hasIndexedFiles {
+                    emptyState
+                } else if viewModel.displayedFiles.isEmpty {
+                    noResultsState
+                } else {
+                    fileList
+                }
             }
         }
-        .frame(width: 318)
+        .frame(width: 330)
         .frame(maxHeight: .infinity, alignment: .topLeading)
         .padding(12)
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var controlsBar: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextField("파일 검색", text: $viewModel.searchText)
+                .textFieldStyle(.roundedBorder)
+
+            HStack(spacing: 8) {
+                filterMenu
+                sortMenu
+
+                Spacer(minLength: 0)
+
+                Text("\(viewModel.displayedFiles.count) / \(viewModel.allFiles.count)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var filterMenu: some View {
+        Menu {
+            ForEach(HUDFileFilter.allCases, id: \.self) { filter in
+                Button {
+                    viewModel.selectedFilter = filter
+                } label: {
+                    if viewModel.selectedFilter == filter {
+                        Label(filter.title, systemImage: "checkmark")
+                    } else {
+                        Text(filter.title)
+                    }
+                }
+            }
+        } label: {
+            controlPill(title: viewModel.selectedFilter.title, systemImage: "line.3.horizontal.decrease.circle")
+        }
+        .menuStyle(.borderlessButton)
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            ForEach(HUDSortMode.allCases, id: \.self) { sortMode in
+                Button {
+                    viewModel.selectedSort = sortMode
+                } label: {
+                    if viewModel.selectedSort == sortMode {
+                        Label(sortMode.title, systemImage: "checkmark")
+                    } else {
+                        Text(sortMode.title)
+                    }
+                }
+            }
+        } label: {
+            controlPill(title: viewModel.selectedSort.title, systemImage: "arrow.up.arrow.down.circle")
+        }
+        .menuStyle(.borderlessButton)
+    }
+
+    private func controlPill(title: String, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.regularMaterial, in: Capsule())
     }
 
     private var emptyState: some View {
@@ -95,10 +168,29 @@ public struct HUDContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    private var noResultsState: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("검색 결과 없음")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+
+            Text("검색어를 바꾸거나 필터를 전체로 되돌려 보세요.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Button("필터 초기화") {
+                viewModel.searchText = ""
+                viewModel.selectedFilter = .all
+                viewModel.selectedSort = .modifiedAt
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
     private var fileList: some View {
         ScrollView {
             LazyVStack(spacing: 8) {
-                ForEach(viewModel.files) { file in
+                ForEach(viewModel.displayedFiles) { file in
                     FileRowView(file: file, viewModel: viewModel)
                 }
             }
@@ -118,10 +210,6 @@ private struct FileRowView: View {
 
     private var isHovered: Bool {
         viewModel.hoveredFileID == file.id
-    }
-
-    private var previewKind: PreviewKind {
-        PreviewClassifier().kind(for: file.fileURL)
     }
 
     var body: some View {
@@ -193,14 +281,16 @@ private struct FileRowView: View {
     }
 
     private var badgeSymbolName: String {
-        switch previewKind {
+        switch file.category {
         case .image:
             return "photo"
         case .pdf:
             return "doc.richtext"
         case .video:
             return "play.rectangle"
-        case .unsupported:
+        case .text:
+            return "doc.text"
+        case .other:
             return "doc"
         }
     }

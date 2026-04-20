@@ -142,7 +142,7 @@ final class AppController: ObservableObject {
         let service = fileIndexService
 
         let snapshot = await Task.detached(priority: .userInitiated) {
-            service.scanFolders(currentFolders, limit: 50)
+            service.scanFolders(currentFolders, limit: nil)
         }.value
 
         indexedFiles = snapshot.files
@@ -169,6 +169,6 @@ final class AppController: ObservableObject {
             }
         }
 
-        return "파일 \(indexedFiles.count)개 | " + summaries.joined(separator: " | ")
+        return summaries.joined(separator: " | ")
     }
 }

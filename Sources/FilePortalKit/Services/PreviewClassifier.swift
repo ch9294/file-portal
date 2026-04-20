@@ -5,8 +5,21 @@ public struct PreviewClassifier: Sendable {
     public init() {}
 
     public func kind(for fileURL: URL) -> PreviewKind {
-        guard let contentType = contentType(for: fileURL) else {
+        switch category(for: fileURL) {
+        case .image:
+            return .image
+        case .pdf:
+            return .pdf
+        case .video:
+            return .video
+        case .text, .other:
             return .unsupported
+        }
+    }
+
+    public func category(for fileURL: URL) -> IndexedFileCategory {
+        guard let contentType = contentType(for: fileURL) else {
+            return .other
         }
 
         if contentType.conforms(to: .pdf) {
@@ -21,7 +34,11 @@ public struct PreviewClassifier: Sendable {
             return .video
         }
 
-        return .unsupported
+        if contentType.conforms(to: .text) {
+            return .text
+        }
+
+        return .other
     }
 
     private func contentType(for fileURL: URL) -> UTType? {
