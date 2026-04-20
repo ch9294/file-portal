@@ -63,6 +63,38 @@ swift run FilePortalChecks
 swift build --product FilePortal
 ```
 
+## 다른 Mac에 설치하기 (개인용, unsigned)
+
+App Store에 게시하지 않고 개인적으로 사용할 경우, `dist/FilePortal.app`을 압축해서 다른 Mac으로 옮겨 실행할 수 있습니다.
+
+제약 사항:
+
+- 현재 빌드 산출물은 `arm64` 기준이므로 대상 Mac도 Apple Silicon이어야 합니다.
+- 서명하지 않은 앱이므로 다른 Mac에서 첫 실행 시 macOS 보안 경고가 표시될 수 있습니다.
+
+배포용 앱 만들기:
+
+```bash
+./script/build_and_run.sh --verify
+ditto -c -k --sequesterRsrc --keepParent dist/FilePortal.app FilePortal-unsigned.zip
+```
+
+다른 Mac에서 설치:
+
+1. `FilePortal-unsigned.zip`을 복사합니다.
+2. 압축을 풀어 `FilePortal.app`을 확인합니다.
+3. `FilePortal.app`을 `/Applications`로 옮깁니다.
+4. 처음 실행 시 앱 아이콘을 우클릭한 뒤 `열기`를 선택합니다.
+5. macOS가 차단하면 `시스템 설정 > 개인정보 보호 및 보안`에서 `그래도 열기`를 선택합니다.
+
+보안 속성 때문에 실행이 계속 막히면 아래 명령을 한 번 실행합니다.
+
+```bash
+xattr -dr com.apple.quarantine /Applications/FilePortal.app
+```
+
+설정 데이터는 앱 번들 안이 아니라 각 Mac의 로컬 `UserDefaults`에 저장됩니다. 따라서 새 Mac에서는 폴더 등록과 단축키 설정을 다시 해줘야 합니다.
+
 ## 사용 방법
 
 1. 앱을 실행합니다.
