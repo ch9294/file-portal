@@ -1,8 +1,42 @@
 import AppKit
 import SwiftUI
 
+@_spi(Testing) public struct HUDRowPointerInteractionState {
+    private var pendingCommandPressed: Bool?
+    private var didStartDrag = false
+
+    public init() {}
+
+    public mutating func beginPress(commandPressed: Bool) {
+        pendingCommandPressed = commandPressed
+        didStartDrag = false
+    }
+
+    public mutating func markDragStarted() {
+        didStartDrag = true
+    }
+
+    public mutating func finishPress() -> Bool? {
+        defer {
+            pendingCommandPressed = nil
+            didStartDrag = false
+        }
+
+        guard !didStartDrag else {
+            return nil
+        }
+
+        return pendingCommandPressed
+    }
+
+    public mutating func cancelPress() {
+        pendingCommandPressed = nil
+        didStartDrag = false
+    }
+}
+
 struct FileRowInteractionSurface: NSViewRepresentable {
-    let onHoverChanged: (Bool) -> Void
+    let onHoverChanged: (Bool, CGRect?) -> Void
     let onClick: (Bool) -> Void
     let dragPayloadProvider: () -> [URL]
 
@@ -22,13 +56,14 @@ struct FileRowInteractionSurface: NSViewRepresentable {
 }
 
 final class InteractionView: NSView, NSDraggingSource {
-    var onHoverChanged: ((Bool) -> Void)?
+    var onHoverChanged: ((Bool, CGRect?) -> Void)?
     var onClick: ((Bool) -> Void)?
     var dragPayloadProvider: (() -> [URL])?
 
     private var trackingAreaReference: NSTrackingArea?
     private var mouseDownLocation: NSPoint?
     private var dragHasStarted = false
+    private var pointerInteraction = HUDRowPointerInteractionState()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -55,7 +90,7 @@ final class InteractionView: NSView, NSDraggingSource {
 
         let trackingAreaReference = NSTrackingArea(
             rect: bounds,
-            options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited],
+            options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited, .mouseMoved],
             owner: self,
             userInfo: nil
         )
@@ -64,18 +99,22 @@ final class InteractionView: NSView, NSDraggingSource {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        onHoverChanged?(true)
+        onHoverChanged?(true, screenFrame())
     }
 
     override func mouseExited(with event: NSEvent) {
-        onHoverChanged?(false)
+        onHoverChanged?(false, nil)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        onHoverChanged?(true, screenFrame())
     }
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         mouseDownLocation = convert(event.locationInWindow, from: nil)
         dragHasStarted = false
-        onClick?(event.modifierFlags.contains(.command))
+        pointerInteraction.beginPress(commandPressed: event.modifierFlags.contains(.command))
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -93,10 +132,15 @@ final class InteractionView: NSView, NSDraggingSource {
         }
 
         dragHasStarted = true
+        pointerInteraction.markDragStarted()
         beginDraggingSession(with: makeDraggingItems(for: fileURLs), event: event, source: self)
     }
 
     override func mouseUp(with event: NSEvent) {
+        if let commandPressed = pointerInteraction.finishPress() {
+            onClick?(commandPressed)
+        }
+
         mouseDownLocation = nil
         dragHasStarted = false
     }
@@ -113,6 +157,12 @@ final class InteractionView: NSView, NSDraggingSource {
         false
     }
 
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        pointerInteraction.cancelPress()
+        mouseDownLocation = nil
+        dragHasStarted = false
+    }
+
     private func makeDraggingItems(for fileURLs: [URL]) -> [NSDraggingItem] {
         fileURLs.enumerated().map { index, fileURL in
             let draggingItem = NSDraggingItem(pasteboardWriter: fileURL as NSURL)
@@ -126,5 +176,13 @@ final class InteractionView: NSView, NSDraggingSource {
             )
             return draggingItem
         }
+    }
+
+    private func screenFrame() -> CGRect? {
+        guard let window else {
+            return nil
+        }
+
+        return window.convertToScreen(convert(bounds, to: nil))
     }
 }

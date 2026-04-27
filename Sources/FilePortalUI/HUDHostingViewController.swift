@@ -1,4 +1,5 @@
 import AppKit
+import FilePortalKit
 import SwiftUI
 
 @MainActor
@@ -8,10 +9,20 @@ public final class HUDHostingViewController: NSViewController {
     private let hostingView: NSHostingView<HUDContentView>
     private let onOpenSettings: () -> Void
 
-    public init(viewModel: HUDViewModel, onOpenSettings: @escaping () -> Void) {
+    public init(
+        viewModel: HUDViewModel,
+        onOpenSettings: @escaping () -> Void,
+        onPreviewHover: @escaping (IndexedFile?, CGRect?) -> Void = { _, _ in }
+    ) {
         self.viewModel = viewModel
         self.onOpenSettings = onOpenSettings
-        self.hostingView = NSHostingView(rootView: HUDContentView(viewModel: viewModel, onOpenSettings: onOpenSettings))
+        self.hostingView = NSHostingView(
+            rootView: HUDContentView(
+                viewModel: viewModel,
+                onOpenSettings: onOpenSettings,
+                onPreviewHover: onPreviewHover
+            )
+        )
         super.init(nibName: nil, bundle: nil)
     }
 

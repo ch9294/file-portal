@@ -5,10 +5,16 @@ import SwiftUI
 public struct HUDContentView: View {
     @ObservedObject private var viewModel: HUDViewModel
     private let onOpenSettings: () -> Void
+    private let onPreviewHover: (IndexedFile?, CGRect?) -> Void
 
-    public init(viewModel: HUDViewModel, onOpenSettings: @escaping () -> Void) {
+    public init(
+        viewModel: HUDViewModel,
+        onOpenSettings: @escaping () -> Void,
+        onPreviewHover: @escaping (IndexedFile?, CGRect?) -> Void = { _, _ in }
+    ) {
         self.viewModel = viewModel
         self.onOpenSettings = onOpenSettings
+        self.onPreviewHover = onPreviewHover
     }
 
     public var body: some View {
@@ -25,7 +31,7 @@ public struct HUDContentView: View {
         }
         .padding(14)
         .frame(
-            width: max(viewModel.panelSize.width - 16, 720),
+            width: max(viewModel.panelSize.width - 16, 390),
             height: max(viewModel.panelSize.height - 16, 264),
             alignment: .topLeading
         )
@@ -40,7 +46,7 @@ public struct HUDContentView: View {
                     .font(.headline)
                     .foregroundStyle(.primary)
 
-                Text("검색, 필터링, 정렬 후 바로 드래그하고 오른쪽에서 미리보세요")
+                Text("검색, 필터링, 정렬 후 바로 드래그하세요")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -57,10 +63,7 @@ public struct HUDContentView: View {
     }
 
     private var content: some View {
-        HStack(alignment: .top, spacing: 14) {
-            listPane
-            PreviewPaneView(viewModel: viewModel)
-        }
+        listPane
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -80,7 +83,7 @@ public struct HUDContentView: View {
                 }
             }
         }
-        .frame(width: 330)
+        .frame(maxWidth: .infinity)
         .frame(maxHeight: .infinity, alignment: .topLeading)
         .padding(12)
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -191,7 +194,7 @@ public struct HUDContentView: View {
         ScrollView {
             LazyVStack(spacing: 8) {
                 ForEach(viewModel.displayedFiles) { file in
-                    FileRowView(file: file, viewModel: viewModel)
+                    FileRowView(file: file, viewModel: viewModel, onPreviewHover: onPreviewHover)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -203,6 +206,7 @@ public struct HUDContentView: View {
 private struct FileRowView: View {
     let file: IndexedFile
     @ObservedObject var viewModel: HUDViewModel
+    let onPreviewHover: (IndexedFile?, CGRect?) -> Void
 
     private var isSelected: Bool {
         viewModel.selectedFileIDs.contains(file.id)
@@ -217,8 +221,9 @@ private struct FileRowView: View {
             rowBody
 
             FileRowInteractionSurface(
-                onHoverChanged: { isHovering in
+                onHoverChanged: { isHovering, screenFrame in
                     viewModel.handleHover(for: file.id, isHovering: isHovering)
+                    onPreviewHover(isHovering ? file : nil, screenFrame)
                 },
                 onClick: { commandPressed in
                     viewModel.handleClick(on: file.id, commandPressed: commandPressed)

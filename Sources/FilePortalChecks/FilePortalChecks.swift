@@ -1,7 +1,8 @@
 import AppKit
+import AVKit
 import CoreGraphics
 import FilePortalKit
-import FilePortalUI
+@_spi(Testing) import FilePortalUI
 import Foundation
 import PDFKit
 
@@ -16,13 +17,16 @@ struct FilePortalChecks {
         try testPDFPreviewInspectorHandlesPasswordProtectedDocuments()
         try testSelectionLogicFollowsClickAndCommandClickRules()
         try testDragPayloadUsesCurrentSelectionOrDraggedFile()
+        try testRowPointerInteractionDelaysClickUntilMouseUp()
         try testPreviewStateFallsBackFromHoverToSelectionSummary()
         try testHUDViewModelFiltersAndSortsDisplayedFiles()
         try testHUDViewModelDropsSelectionForFilteredOutFiles()
         try testHUDPanelSizingUsesTallerDefaultHeight()
         try testHUDPositionerDefaultsToPointerBottomRightOffset()
         try testHUDPositionerClampsInsideVisibleFrame()
-        try testHUDHostingViewFillsConfiguredPanelForFiles()
+        try testPreviewPopupPositionerPrefersRightSideAndFallsBackLeft()
+        try testPreviewPopupSizingPreservesMediaAspectRatio()
+        try testHUDHostingViewUsesSingleListPaneForFiles()
         try testHUDHostingViewFillsConfiguredPanelForEmptyState()
         print("All FilePortal checks passed")
     }
@@ -213,6 +217,23 @@ struct FilePortalChecks {
         try expect(singlePayload.map(\.id) == [files[1].id], "Expected dragging an unselected row to fall back to the dragged file only")
     }
 
+    private static func testRowPointerInteractionDelaysClickUntilMouseUp() throws {
+        var interaction = HUDRowPointerInteractionState()
+
+        interaction.beginPress(commandPressed: true)
+        try expect(
+            interaction.finishPress() == true,
+            "Expected a click without dragging to commit on mouse up with the original Command modifier"
+        )
+
+        interaction.beginPress(commandPressed: false)
+        interaction.markDragStarted()
+        try expect(
+            interaction.finishPress() == nil,
+            "Expected a drag gesture to avoid committing a click on mouse up"
+        )
+    }
+
     private static func testPreviewStateFallsBackFromHoverToSelectionSummary() throws {
         let files = [
             sampleIndexedFile(named: "alpha.png"),
@@ -332,23 +353,65 @@ struct FilePortalChecks {
         try expect(origin.y == 654, "Expected HUD origin y to remain 16pt below the pointer when already inside the visible frame")
     }
 
+    private static func testPreviewPopupPositionerPrefersRightSideAndFallsBackLeft() throws {
+        let visibleFrame = CGRect(x: 0, y: 0, width: 900, height: 700)
+        let popupSize = CGSize(width: 240, height: 180)
+
+        let rightOrigin = HUDPreviewPopupLayout.panelOrigin(
+            rowScreenFrame: CGRect(x: 120, y: 300, width: 280, height: 52),
+            popupSize: popupSize,
+            visibleFrame: visibleFrame
+        )
+        try expect(rightOrigin.x == 412, "Expected popup to appear to the right of a row when space is available")
+        try expect(rightOrigin.y == 236, "Expected popup to vertically center beside the row")
+
+        let leftOrigin = HUDPreviewPopupLayout.panelOrigin(
+            rowScreenFrame: CGRect(x: 650, y: 300, width: 220, height: 52),
+            popupSize: popupSize,
+            visibleFrame: visibleFrame
+        )
+        try expect(leftOrigin.x == 398, "Expected popup to fall back to the left when the right side has no room")
+
+        let clampedOrigin = HUDPreviewPopupLayout.panelOrigin(
+            rowScreenFrame: CGRect(x: 120, y: 10, width: 280, height: 52),
+            popupSize: popupSize,
+            visibleFrame: CGRect(x: 0, y: 24, width: 900, height: 676)
+        )
+        try expect(clampedOrigin.y == 24, "Expected popup to clamp inside the visible frame vertically")
+    }
+
+    private static func testPreviewPopupSizingPreservesMediaAspectRatio() throws {
+        let wideSize = HUDPreviewPopupLayout.mediaPanelSize(
+            mediaSize: CGSize(width: 1920, height: 1080),
+            maxSize: CGSize(width: 520, height: 420)
+        )
+        try expect(wideSize == CGSize(width: 520, height: 292.5), "Expected wide media popup to preserve 16:9 aspect ratio")
+
+        let tallSize = HUDPreviewPopupLayout.mediaPanelSize(
+            mediaSize: CGSize(width: 900, height: 1600),
+            maxSize: CGSize(width: 520, height: 420)
+        )
+        try expect(tallSize == CGSize(width: 236.25, height: 420), "Expected tall media popup to preserve portrait aspect ratio")
+    }
+
     @MainActor
-    private static func testHUDHostingViewFillsConfiguredPanelForFiles() throws {
+    private static func testHUDHostingViewUsesSingleListPaneForFiles() throws {
         let viewModel = HUDViewModel(
             files: [sampleIndexedFile(named: "portfolio.pdf")],
             shortcutDisplayName: "⌥⌘G",
             diagnosticsSummary: "files=1",
-            panelSize: CGSize(width: 760, height: 320)
+            panelSize: CGSize(width: 420, height: 320)
         )
         let controller = HUDHostingViewController(viewModel: viewModel, onOpenSettings: {})
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(origin: .zero, size: viewModel.panelSize)
         controller.view.layoutSubtreeIfNeeded()
 
-        try expect(controller.view.fittingSize.width >= 700, "Expected non-empty HUD host to keep a visible two-column width")
+        try expect(controller.view.fittingSize.width < 620, "Expected HUD host to drop the old fixed two-column preview width")
         try expect(controller.view.fittingSize.height >= 260, "Expected non-empty HUD host to keep a visible preview height")
         try expect(controller.view.subviews.first?.frame.width == controller.view.bounds.width, "Expected hosting view to fill the HUD container width")
         try expect(controller.view.subviews.first?.frame.height == controller.view.bounds.height, "Expected hosting view to fill the HUD container height")
+        try expect(controller.view.firstSubview(ofType: AVPlayerView.self) == nil, "Expected the main HUD to avoid embedding video preview views")
     }
 
     @MainActor
@@ -357,14 +420,14 @@ struct FilePortalChecks {
             files: [],
             shortcutDisplayName: "⌥⌘G",
             diagnosticsSummary: "files=0",
-            panelSize: CGSize(width: 760, height: 280)
+            panelSize: CGSize(width: 420, height: 280)
         )
         let controller = HUDHostingViewController(viewModel: viewModel, onOpenSettings: {})
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(origin: .zero, size: viewModel.panelSize)
         controller.view.layoutSubtreeIfNeeded()
 
-        try expect(controller.view.fittingSize.width >= 700, "Expected empty-state HUD host to keep a visible two-column width")
+        try expect(controller.view.fittingSize.width < 620, "Expected empty-state HUD host to use the compact single-column width")
         try expect(controller.view.fittingSize.height >= 240, "Expected empty-state HUD host to keep a visible preview height")
     }
 
@@ -430,5 +493,21 @@ private struct CheckFailure: Error, CustomStringConvertible {
 
     init(_ description: String) {
         self.description = description
+    }
+}
+
+private extension NSView {
+    func firstSubview<ViewType: NSView>(ofType type: ViewType.Type) -> ViewType? {
+        if let view = self as? ViewType {
+            return view
+        }
+
+        for subview in subviews {
+            if let matchingView = subview.firstSubview(ofType: type) {
+                return matchingView
+            }
+        }
+
+        return nil
     }
 }
